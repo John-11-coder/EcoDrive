@@ -1,0 +1,189 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>EcoDrive — Physics of Fuel Efficiency</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 0; padding: 0;
+      background: #f5f5f5; color: #222;
+    }
+    header {
+      background: #2e7d32; color: white;
+      text-align: center; padding: 20px;
+    }
+    section {
+      padding: 20px; max-width: 900px; margin: auto;
+    }
+    .card {
+      background: white; padding: 20px;
+      border-radius: 10px; margin-bottom: 20px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+    }
+    input { padding: 5px; margin: 5px; width: 120px; }
+    button { padding: 8px 16px; background: #2e7d32; color: white; border: none; border-radius: 5px; cursor: pointer; }
+    button:hover { background: #1b5e20; }
+    .output { margin-top: 15px; font-weight: bold; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th, td { border: 1px solid #ccc; padding: 8px; text-align: center; }
+    th { background: #e0e0e0; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>EcoDrive</h1>
+    <p>Using Physics + Math + AI to Save Fuel</p>
+  </header>
+
+  <section>
+    <div class="card">
+      <h2>Fuel Consumption Calculator</h2>
+      <label>Speed (km/h): <input type="number" id="speed" value="80"></label><br>
+      <label>Car Mass (kg): <input type="number" id="mass" value="1200"></label><br>
+      <label>Drag Coefficient (Cd): <input type="number" id="cd" value="0.30" step="0.01"></label><br>
+      <label>Frontal Area (m²): <input type="number" id="area" value="2.2" step="0.1"></label><br>
+      <label>Rolling Resistance (Crr): <input type="number" id="crr" value="0.01" step="0.001"></label><br>
+      <label>Fuel Price (per liter): <input type="number" id="price" value="2.0" step="0.01"></label><br>
+      <button onclick="updateAll()">Calculate</button>
+      <div class="output" id="result"></div>
+    </div>
+
+    <div class="card">
+      <h2>Fuel Consumption Table</h2>
+      <p>Comparison at different speeds:</p>
+      <table>
+        <thead>
+          <tr>
+            <th>Speed (km/h)</th>
+            <th>Fuel Use (L/100 km)</th>
+            <th>Cost per 100 km</th>
+          </tr>
+        </thead>
+        <tbody id="dataTable"></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>Fuel vs Speed Graph</h2>
+      <canvas id="fuelChart"></canvas>
+    </div>
+
+    <div class="card">
+      <h2>AI Tips</h2>
+      <ul>
+        <li>Drive between 70–90 km/h on highways to minimize drag.</li>
+        <li>Avoid sudden acceleration and braking.</li>
+        <li>Check tire pressure regularly (reduces rolling resistance).</li>
+        <li>Remove unnecessary weight from the car.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>About the Physics</h2>
+      <p>The model uses real physics equations to estimate fuel use:</p>
+      <p><b>Drag force:</b> F<sub>d</sub> = ½·ρ·Cd·A·v²</p>
+      <p><b>Drag power:</b> P<sub>d</sub> = ½·ρ·Cd·A·v³</p>
+      <p><b>Rolling resistance:</b> F<sub>rr</sub> = Crr·m·g</p>
+      <p><b>Rolling resistance power:</b> P<sub>rr</sub> = Crr·m·g·v</p>
+      <p><b>Total power:</b> P = P<sub>d</sub> + P<sub>rr</sub></p>
+      <p><b>Fuel power required:</b> F = P / η</p>
+      <p><b>Energy per meter:</b> E<sub>m</sub> = F / v</p>
+      <p><b>Energy per 100 km:</b> E<sub>100</sub> = E<sub>m</sub> × 100,000</p>
+      <p><b>Liters per 100 km:</b> y = E<sub>100</sub> / E<sub>fuel</sub></p>
+      <p>(Where ρ = air density, Cd = drag coefficient, A = frontal area, Crr = rolling resistance, m = mass, g = gravity, η = efficiency, E<sub>fuel</sub> = energy per liter of fuel.)</p>
+    </div>
+  </section>
+
+  <script>
+    // Physics function
+    function calcLiters(v_kmh, m, Cd, A, Crr, price) {
+      const v = v_kmh / 3.6;
+      const rho = 1.225, g = 9.81, eta = 0.25, Efuel = 34.2e6;
+      const Pdrag = 0.5 * rho * Cd * A * v**3;
+      const Prr = Crr * m * g * v;
+      const Ptotal = Pdrag + Prr;
+      const fuelPower = Ptotal / eta;
+      const energyPerMeter = fuelPower / v;
+      const energyPer100km = energyPerMeter * 100000;
+      const litersPer100km = energyPer100km / Efuel;
+      const costPer100km = litersPer100km * price;
+      return [litersPer100km, costPer100km];
+    }
+
+    // Chart.js setup
+    let chart;
+    function drawChart(m, Cd, A, Crr, price) {
+      const speeds = [];
+      const liters = [];
+      for (let s = 40; s <= 140; s += 10) {
+        const [lit] = calcLiters(s, m, Cd, A, Crr, price);
+        speeds.push(s);
+        liters.push(lit.toFixed(2));
+      }
+
+      if (chart) chart.destroy();
+
+      const ctx = document.getElementById('fuelChart').getContext('2d');
+      chart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: speeds,
+          datasets: [{
+            label: 'Fuel use (L/100 km)',
+            data: liters,
+            borderColor: '#2e7d32',
+            backgroundColor: 'rgba(46,125,50,0.2)',
+            fill: true,
+            tension: 0.2
+          }]
+        },
+        options: {
+          scales: {
+            x: { title: { display: true, text: 'Speed (km/h)' } },
+            y: { title: { display: true, text: 'Fuel use (L/100 km)' } }
+          }
+        }
+      });
+    }
+
+    function updateAll() {
+      const v_kmh = parseFloat(document.getElementById('speed').value);
+      const m = parseFloat(document.getElementById('mass').value);
+      const Cd = parseFloat(document.getElementById('cd').value);
+      const A = parseFloat(document.getElementById('area').value);
+      const Crr = parseFloat(document.getElementById('crr').value);
+      const price = parseFloat(document.getElementById('price').value);
+
+      const [litersPer100km, costPer100km] = calcLiters(v_kmh, m, Cd, A, Crr, price);
+
+      document.getElementById('result').innerHTML =
+        `At ${v_kmh} km/h, fuel use ≈ ${litersPer100km.toFixed(2)} L/100 km<br>` +
+        `Cost ≈ ${costPer100km.toFixed(2)} per 100 km`;
+
+      // Update table
+      const speeds = [60, 80, 100, 120];
+      let rows = "";
+      for (let s of speeds) {
+        const [lit, cost] = calcLiters(s, m, Cd, A, Crr, price);
+        rows += `<tr>
+          <td>${s}</td>
+          <td>${lit.toFixed(2)}</td>
+          <td>${cost.toFixed(2)}</td>
+        </tr>`;
+      }
+      document.getElementById("dataTable").innerHTML = rows;
+
+      // Update chart
+      drawChart(m, Cd, A, Crr, price);
+    }
+
+    // Run once on load
+    updateAll();
+  </script>
+</body>
+</html>
+
+
